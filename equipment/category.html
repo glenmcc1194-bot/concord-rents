@@ -105,7 +105,7 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
     <nav class="main" id="nav">
       <div class="nav-item">
         <a class="nav-top" href="/equipment/">Equipment <span class="caret">▾</span></a>
-        <div class="nav-menu">
+        <div class="nav-menu" id="equipNavMenu">
           <a href="/equipment/category/telehandlers">Telehandlers</a>
           <a href="/equipment/category/boom-lifts">Boom Lifts</a>
           <a href="/equipment/category/scissor-lifts">Scissor Lifts</a>
@@ -209,31 +209,44 @@ function bookbarGo(e){e.preventDefault();var p=new URLSearchParams();var eq=docu
 
 (async function(){
   var slug=slugFromUrl();
-  var meta=CATMAP[slug];
-  if(!meta){ // unknown slug → send to full catalog
-    location.replace('/equipment/'); return;
-  }
-  document.title=meta.title;
-  document.getElementById('metaDesc').setAttribute('content', meta.intro);
-  document.getElementById('canon').setAttribute('href','https://www.concordrents.co/equipment/category/'+slug);
-  document.getElementById('crumbCat').textContent=meta.name;
-  document.getElementById('cH1').textContent=meta.h1;
-  document.getElementById('cIntro').textContent=meta.intro;
-  try{ var sel=document.getElementById('bb_equip'); sel.value=meta.name; }catch(e){}
-  // other categories links
-  document.getElementById('otherLinks').innerHTML=CATS.filter(function(c){return toSlug(c)!==slug;}).map(function(c){return '<a href="/equipment/category/'+toSlug(c)+'">'+esc(c)+'</a>';}).join('');
+  var apiCats=[], list=[];
   try{
     var res=await Promise.all([
+      fetch('/api/categories').then(function(r){return r.ok?r.json():{};}).catch(function(){return {};}),
       fetch('/api/equipment').then(function(r){return r.json();}),
       fetch('/api/settings').then(function(r){return r.ok?r.json():{};}).catch(function(){return {};})
     ]);
-    var list=(res[0]&&res[0].equipment)||res[0]||[];
-    if(res[1]&&res[1].smsNumber) SMS_NUMBER=res[1].smsNumber;
-    var items=list.filter(function(e){return e.category===meta.name && e.status!=='hidden';});
-    var g=document.getElementById('grid');
-    g.innerHTML = items.length ? items.map(cardHTML).join('')
-      : '<div class="empty-note">No '+esc(meta.name.toLowerCase())+' listed online right now — call <a href="tel:13135726300" style="color:var(--amber-2);font-weight:600">313-572-6300</a> and we’ll source one for you.</div>';
-  }catch(e){ document.getElementById('grid').innerHTML='<div class="empty-note">Couldn’t load listings. Call 313-572-6300.</div>'; }
+    apiCats=(res[0]&&res[0].categories)||[];
+    list=(res[1]&&res[1].equipment)||res[1]||[];
+    if(res[2]&&res[2].smsNumber) SMS_NUMBER=res[2].smsNumber;
+  }catch(e){}
+  var byslug={}; apiCats.forEach(function(c){ byslug[c.slug||toSlug(c.name)]=c; });
+  var apiCat=byslug[slug];
+  var rich=CATMAP[slug];
+  if(!rich && !apiCat){ location.replace('/equipment/'); return; }
+  var name=apiCat?apiCat.name:(rich?rich.name:slug);
+  var meta=rich || {
+    name:name,
+    h1:name+' Rentals in Metro Detroit',
+    title:name+' Rentals Metro Detroit | Concord Rents',
+    intro:(apiCat&&apiCat.blurb)||(name+' rentals from Concord Rents, delivered across Metro Detroit and all of Michigan. Call 313-572-6300 for availability and pricing.')
+  };
+  document.title=meta.title;
+  document.getElementById('metaDesc').setAttribute('content', meta.intro);
+  document.getElementById('canon').setAttribute('href','https://www.concordrents.co/equipment/category/'+slug);
+  document.getElementById('crumbCat').textContent=name;
+  document.getElementById('cH1').textContent=meta.h1;
+  document.getElementById('cIntro').textContent=meta.intro;
+  var cats = apiCats.length?apiCats:CATS.map(function(n){return {name:n,slug:toSlug(n)};});
+  var nav=document.getElementById('equipNavMenu');
+  if(nav) nav.innerHTML=cats.map(function(c){return '<a href="/equipment/category/'+encodeURIComponent(c.slug||toSlug(c.name))+'">'+esc(c.name)+'</a>';}).join('')+'<a class="nav-all" href="/equipment/">View Full Fleet ›</a>';
+  var bsel=document.getElementById('bb_equip');
+  if(bsel) bsel.innerHTML='<option value="">All equipment</option>'+cats.map(function(c){return '<option'+(c.name===name?' selected':'')+'>'+esc(c.name)+'</option>';}).join('');
+  document.getElementById('otherLinks').innerHTML=cats.filter(function(c){return (c.slug||toSlug(c.name))!==slug;}).map(function(c){return '<a href="/equipment/category/'+encodeURIComponent(c.slug||toSlug(c.name))+'">'+esc(c.name)+'</a>';}).join('');
+  var items=list.filter(function(e){return e.category===name && e.status!=='hidden';});
+  var g=document.getElementById('grid');
+  g.innerHTML = items.length ? items.map(cardHTML).join('')
+    : '<div class="empty-note">No '+esc(name.toLowerCase())+' listed online right now — call <a href="tel:13135726300" style="color:var(--amber-2);font-weight:600">313-572-6300</a> and we’ll source one for you.</div>';
 })();
 </script>
 </body>

@@ -357,7 +357,7 @@
     <nav class="main" id="nav">
       <div class="nav-item">
         <a class="nav-top" href="/equipment/">Equipment <span class="caret">▾</span></a>
-        <div class="nav-menu">
+        <div class="nav-menu" id="equipNavMenu">
           <a href="/equipment/category/telehandlers">Telehandlers</a>
           <a href="/equipment/category/boom-lifts">Boom Lifts</a>
           <a href="/equipment/category/scissor-lifts">Scissor Lifts</a>
@@ -503,7 +503,7 @@
       <h2>Rent the Right Machine&hellip;<br><span class="marker">&hellip;It&rsquo;s in the Lot Waiting!</span></h2>
       <p>Nine equipment categories, real photos of our fleet, and a clean path to reserve. Browse the full catalog and request a quote or availability in seconds.</p>
     </div>
-    <div class="cat-grid">
+    <div class="cat-grid" id="catGrid">
       <a class="cat" href="/equipment/category/telehandlers">
         <div class="ph" style="background-image:url('/img/cat-telehandlers.jpg?v=ill');--hover:url('/img/cat-telehandlers-hover.jpg')">
           <span class="badge"><svg><use href="#e-telehandler"/></svg></span><span class="cap">6K – 10K lb · up to 56 ft</span>
@@ -511,7 +511,7 @@
         <div class="body"><h3>Telehandlers</h3><p>Reach forklifts for lifting and placing loads at height on site.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
       </a>
       <a class="cat" href="/equipment/category/boom-lifts">
-        <div class="ph" style="background-image:url('/img/cat-boom.jpg?v=ill');--hover:url('/img/cat-boom-hover.jpg')">
+        <div class="ph" style="background-image:url('/img/cat-boom-lifts.jpg?v=ill');--hover:url('/img/cat-boom-lifts-hover.jpg')">
           <span class="badge"><svg><use href="#e-boom"/></svg></span><span class="cap">Articulating & straight</span>
         </div>
         <div class="body"><h3>Boom Lifts</h3><p>Elevated access for maintenance, install and hard-to-reach work.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
@@ -529,7 +529,7 @@
         <div class="body"><h3>Excavators</h3><p>Dig footings, trenches and utilities with precision and reach.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
       </a>
       <a class="cat" href="/equipment/category/heavy-forklifts">
-        <div class="ph" style="background-image:url('/img/cat-heavyfork.jpg?v=ill');--hover:url('/img/cat-heavyfork-hover.jpg')">
+        <div class="ph" style="background-image:url('/img/cat-heavy-forklifts.jpg?v=ill');--hover:url('/img/cat-heavy-forklifts-hover.jpg')">
           <span class="badge"><svg><use href="#e-heavyfork"/></svg></span><span class="cap">Up to 120,000 lb</span>
         </div>
         <div class="body"><h3>Heavy Forklifts</h3><p>High-capacity forklifts for industrial loads and steel handling.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
@@ -541,7 +541,7 @@
         <div class="body"><h3>Forklifts</h3><p>Standard-capacity forklifts for material handling and logistics.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
       </a>
       <a class="cat" href="/equipment/category/scissor-lifts">
-        <div class="ph" style="background-image:url('/img/cat-scissor.jpg?v=ill');--hover:url('/img/cat-scissor-hover.jpg')">
+        <div class="ph" style="background-image:url('/img/cat-scissor-lifts.jpg?v=ill');--hover:url('/img/cat-scissor-lifts-hover.jpg')">
           <span class="badge"><svg><use href="#e-scissor"/></svg></span><span class="cap">Vertical platform</span>
         </div>
         <div class="body"><h3>Scissor Lifts</h3><p>Stable elevated platforms for indoor and outdoor access work.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
@@ -553,7 +553,7 @@
         <div class="body"><h3>Graders</h3><p>Fine-grade roads, pads and lots to spec with motor graders.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
       </a>
       <a class="cat" href="/equipment/category/wheel-loaders">
-        <div class="ph" style="background-image:url('/img/cat-wheelloaders.jpg?v=ill');--hover:url('/img/cat-wheelloaders-hover.jpg')">
+        <div class="ph" style="background-image:url('/img/cat-wheel-loaders.jpg?v=ill');--hover:url('/img/cat-wheel-loaders-hover.jpg')">
           <span class="badge"><svg><use href="#e-loader"/></svg></span><span class="cap">Loading & hauling</span>
         </div>
         <div class="body"><h3>Wheel Loaders</h3><p>Scoop, carry and load material fast across the job site.</p><span class="go">View & Reserve <svg><use href="#i-arrow"/></svg></span></div>
@@ -872,6 +872,32 @@
     if(hero){ hero.addEventListener('mouseenter',stop); hero.addEventListener('mouseleave',start); }
     start();
   })();
+
+  // Categories are data-driven (admin-managed). Render the nav dropdown, the category grid and the booking select from /api/categories.
+  function catCardHTML(c){
+    var slug=c.slug, img="/img/cat-"+slug+".jpg?v=ill", hov="/img/cat-"+slug+"-hover.jpg";
+    return '<a class="cat" data-slug="'+esc(slug)+'" href="/equipment/category/'+encodeURIComponent(slug)+'">'+
+      '<div class="ph" style="background-image:url(\''+img+'\');--hover:url(\''+hov+'\')">'+
+        '<span class="badge"><svg><use href="#'+esc(c.icon||'e-loader')+'"/></svg></span>'+(c.cap?'<span class="cap">'+esc(c.cap)+'</span>':'')+
+      '</div>'+
+      '<div class="body"><h3>'+esc(c.name)+'</h3>'+(c.blurb?'<p>'+esc(c.blurb)+'</p>':'')+'<span class="go">View &amp; Reserve <svg><use href="#i-arrow"/></svg></span></div>'+
+    '</a>';
+  }
+  async function loadSiteCategories(){
+    var cats;
+    try{ var d=await (await fetch('/api/categories')).json(); cats=d.categories||[]; }catch(e){ return; }
+    if(!cats.length) return;
+    var nav=document.getElementById('equipNavMenu');
+    if(nav) nav.innerHTML=cats.map(function(c){return '<a href="/equipment/category/'+encodeURIComponent(c.slug)+'">'+esc(c.name)+'</a>';}).join('')+'<a class="nav-all" href="/equipment/">View Full Fleet ›</a>';
+    var sel=document.getElementById('bb_equip');
+    if(sel) sel.innerHTML='<option value="">All equipment</option>'+cats.map(function(c){return '<option>'+esc(c.name)+'</option>';}).join('');
+    var grid=document.getElementById('catGrid');
+    if(grid){
+      grid.innerHTML=cats.map(catCardHTML).join('');
+      cats.forEach(function(c){ var im=new Image(); im.onerror=function(){ var card=grid.querySelector('.cat[data-slug="'+c.slug+'"]'); if(!card)return; card.classList.add('model'); var ph=card.querySelector('.ph'); if(ph){ ph.style.backgroundImage='none'; ph.style.removeProperty('--hover'); if(!ph.querySelector('svg.big')) ph.insertAdjacentHTML('afterbegin','<svg class="big" viewBox="0 0 64 64"><use href="#'+(c.icon||'e-loader')+'"/></svg>'); } }; im.src='/img/cat-'+c.slug+'.jpg?v=ill'; });
+    }
+  }
+  loadSiteCategories();
 
   function openReq(type, equipment){
     type = type || 'quote';

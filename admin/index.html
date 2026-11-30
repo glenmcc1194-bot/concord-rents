@@ -94,6 +94,7 @@
   <div class="tabs">
     <div class="tab active" data-tab="equipment" onclick="switchTab('equipment')">Equipment</div>
     <div class="tab" data-tab="requests" onclick="switchTab('requests')">Requests</div>
+    <div class="tab" data-tab="categories" onclick="switchTab('categories')">Categories</div>
     <div class="tab" data-tab="sync" onclick="switchTab('sync')">Sync</div>
     <div class="tab" data-tab="setup" onclick="switchTab('setup')">Setup</div>
   </div>
@@ -138,6 +139,25 @@
       <span id="syncStatus" class="small muted right"></span>
     </div>
     <div class="card"><table><thead><tr><th></th><th>Listing</th><th>Rental</th><th>On site?</th><th></th></tr></thead><tbody id="syncBody"><tr><td colspan="5" class="muted">Click <b>Sync</b> to load listings.</td></tr></tbody></table></div>
+  </div>
+
+  <!-- CATEGORIES -->
+  <div id="tab-categories" class="hidden">
+    <div class="flex" style="margin-bottom:12px">
+      <h2>Equipment Categories</h2>
+      <button class="btn btn-amber right" onclick="addCat()">+ Add Category</button>
+    </div>
+    <div class="note">Add, rename or remove the categories customers browse by. Type a name and a short blurb, pick an icon, then <b>Save</b> — it goes live across the whole site right away. (Requires the database.)</div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Name</th><th>Short blurb</th><th>Icon</th><th>Page link</th><th></th></tr></thead>
+        <tbody id="catBody"></tbody>
+      </table>
+      <div class="flex" style="margin-top:14px">
+        <button class="btn btn-amber" onclick="saveCats()">Save categories</button>
+        <span id="catMsg" class="small muted"></span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -184,7 +204,10 @@
 </div>
 
 <script>
-const CATEGORIES = ['Telehandlers','Boom Lifts','Scissor Lifts','Bulldozers','Excavators','Wheel Loaders','Forklifts','Heavy Forklifts','Graders'];
+let CATS = [];
+const ICON_OPTIONS = ['e-telehandler','e-boom','e-scissor','e-excavator','e-loader','e-dozer','e-forklift','e-heavyfork','e-grader'];
+function catNames(){ return CATS.map(c=>c.name); }
+function fillCategorySelect(current){ var sel=document.getElementById('f_category'); if(!sel) return; sel.innerHTML=catNames().map(c=>'<option'+(c===current?' selected':'')+'>'+esc(c)+'</option>').join(''); if(current) sel.value=current; }
 let TOKEN = localStorage.getItem('cr_admin_token') || '';
 let STATUS = {};
 
@@ -216,8 +239,7 @@ function showApp(){
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
   document.getElementById('logoutBtn').classList.remove('hidden');
-  const sel=document.getElementById('f_category'); sel.innerHTML=CATEGORIES.map(c=>`<option>${c}</option>`).join('');
-  loadStatus(); loadEquipment(); loadRequests(); loadTextNumber();
+  loadStatus(); loadEquipment(); loadRequests(); loadTextNumber(); loadCategories();
 }
 
 async function loadTextNumber(){
@@ -236,7 +258,7 @@ async function saveTextNumber(){
 }
 function switchTab(t){
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===t));
-  ['equipment','requests','sync','setup'].forEach(x=>document.getElementById('tab-'+x).classList.toggle('hidden',x!==t));
+  ['equipment','requests','categories','sync','setup'].forEach(x=>document.getElementById('tab-'+x).classList.toggle('hidden',x!==t));
   if(t==='sync' && !SYNC_LOADED) loadSync();
 }
 
@@ -271,7 +293,7 @@ function openEditor(id){
   document.getElementById('editorErr').textContent='';
   document.getElementById('f_id').value = e?e.id:'';
   document.getElementById('f_name').value = e?e.name:'';
-  document.getElementById('f_category').value = e?e.category:CATEGORIES[0];
+  fillCategorySelect(e?e.category:(CATS[0]&&CATS[0].name)||'');
   document.getElementById('f_brand').value = e?(e.brand||''):'';
   document.getElementById('f_status').value = e?e.status:'available';
   document.getElementById('f_featured').value = e&&e.featured?'true':'false';
@@ -412,6 +434,40 @@ async function pushListing(idx,btn){
     if(r && r.ok!==false){ await loadEquipment(); renderSync(); }
     else { alert('Push failed: '+((r&&r.error)||'unknown')); if(btn){ btn.disabled=false; btn.textContent='Push to Rentals ›'; } }
   }catch(e){ alert('Push failed: '+e.message); if(btn){ btn.disabled=false; btn.textContent='Push to Rentals ›'; } }
+}
+
+// ---- Categories ----
+async function loadCategories(){
+  try{ var d=await (await fetch('/api/categories')).json(); CATS=(d.categories||[]).map(function(c){return {name:c.name,slug:c.slug,blurb:c.blurb||'',icon:c.icon||'e-loader',cap:c.cap||''};}); }
+  catch(e){ CATS=[]; }
+  fillCategorySelect();
+  renderCatAdmin();
+}
+function renderCatAdmin(){
+  var b=document.getElementById('catBody'); if(!b) return;
+  b.innerHTML = CATS.map(function(c,i){
+    var slug=c.slug||slugish(c.name);
+    return '<tr>'+
+      '<td><input value="'+esc(c.name)+'" oninput="CATS['+i+'].name=this.value" style="min-width:150px"></td>'+
+      '<td><input value="'+esc(c.blurb)+'" oninput="CATS['+i+'].blurb=this.value"></td>'+
+      '<td><select onchange="CATS['+i+'].icon=this.value" style="min-width:120px">'+ICON_OPTIONS.map(function(ic){return '<option value="'+ic+'"'+(ic===c.icon?' selected':'')+'>'+ic.replace('e-','')+'</option>';}).join('')+'</select></td>'+
+      '<td class="small muted">/equipment/category/'+esc(slug)+'</td>'+
+      '<td><button class="btn btn-danger small" onclick="removeCat('+i+')">Remove</button></td>'+
+    '</tr>';
+  }).join('') || '<tr><td colspan="5" class="muted">No categories yet. Click + Add Category.</td></tr>';
+}
+function addCat(){ switchTab('categories'); CATS.push({name:'New Category',slug:'',blurb:'',icon:'e-loader',cap:''}); renderCatAdmin(); }
+function removeCat(i){ if(confirm('Remove this category? Machines already set to it keep the label until you re-assign them.')){ CATS.splice(i,1); renderCatAdmin(); } }
+async function saveCats(){
+  var msg=document.getElementById('catMsg'); msg.style.color=''; msg.textContent='Saving…';
+  var payload=CATS.map(function(c){ return {name:(c.name||'').trim(), slug:slugish(c.name), blurb:(c.blurb||'').trim(), icon:c.icon||'e-loader', cap:(c.cap||'').trim()}; }).filter(function(c){return c.name;});
+  if(!payload.length){ msg.style.color='#b23b3b'; msg.textContent='Add at least one category.'; return; }
+  try{
+    var r=await api('/api/categories',{method:'POST',headers:authHeaders(),body:JSON.stringify({categories:payload})});
+    var d=await r.json();
+    if(r.ok&&d.ok){ CATS=d.categories; renderCatAdmin(); fillCategorySelect(); msg.style.color='#1c7c4a'; msg.textContent='Saved. Live on the site now.'; }
+    else { msg.style.color='#b23b3b'; msg.textContent=(d.error||'Save failed')+(STATUS.db?'':' — the database is not connected.'); }
+  }catch(e){ msg.style.color='#b23b3b'; msg.textContent='Save failed: '+e.message; }
 }
 
 function esc(s){ return String(s==null?'':s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])); }
