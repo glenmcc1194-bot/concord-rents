@@ -147,10 +147,10 @@
       <h2>Equipment Categories</h2>
       <button class="btn btn-amber right" onclick="addCat()">+ Add Category</button>
     </div>
-    <div class="note">Add, rename or remove the categories customers browse by. Type a name and a short blurb, pick an icon, then <b>Save</b> — it goes live across the whole site right away. (Requires the database.)</div>
+    <div class="note">Add, rename or remove the categories customers browse by. Type a name and a short blurb, then <b>Save</b> and it goes live across the whole site right away. The icon is picked for you automatically from the name. (Requires the database.)</div>
     <div class="card">
       <table>
-        <thead><tr><th>Name</th><th>Short blurb</th><th>Icon</th><th>Page link</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Short blurb</th><th>Page link &amp; icon</th><th></th></tr></thead>
         <tbody id="catBody"></tbody>
       </table>
       <div class="flex" style="margin-top:14px">
@@ -205,7 +205,9 @@
 
 <script>
 let CATS = [];
-const ICON_OPTIONS = ['e-telehandler','e-boom','e-scissor','e-excavator','e-loader','e-dozer','e-forklift','e-heavyfork','e-grader'];
+// Mirrors guessIcon() on the server: pick the icon from the category name automatically.
+var ICON_RULES=[[/telehandler|reach\s*(fork|lift|truck)|shooting\s*boom/,'telehandler'],[/scissor/,'scissor lift'],[/boom|man\s*lift|manlift|cherry\s*picker|aerial|articulat|crane/,'boom lift'],[/excavat|digger|trench|backhoe/,'excavator'],[/dozer|bulldoz|crawler\s*tractor/,'bulldozer'],[/grader|road\s*blade|motor\s*blade/,'grader'],[/compactor|compaction|roller|packer|rammer|tamper|sheeps?foot|padfoot|plate\s*comp/,'compactor'],[/heavy.*(fork|lift)|(fork|lift).*heavy|cushion\s*tire|pneumatic.*fork/,'heavy forklift'],[/fork|lift\s*truck|pallet/,'forklift'],[/skid|loader|backhoe/,'loader']];
+function guessIconLabel(name){ var n=String(name||'').toLowerCase(); for(var k=0;k<ICON_RULES.length;k++){ if(ICON_RULES[k][0].test(n)) return ICON_RULES[k][1]; } return 'loader'; }
 function catNames(){ return CATS.map(c=>c.name); }
 function fillCategorySelect(current){ var sel=document.getElementById('f_category'); if(!sel) return; sel.innerHTML=catNames().map(c=>'<option'+(c===current?' selected':'')+'>'+esc(c)+'</option>').join(''); if(current) sel.value=current; }
 let TOKEN = localStorage.getItem('cr_admin_token') || '';
@@ -448,19 +450,24 @@ function renderCatAdmin(){
   b.innerHTML = CATS.map(function(c,i){
     var slug=c.slug||slugish(c.name);
     return '<tr>'+
-      '<td><input value="'+esc(c.name)+'" oninput="CATS['+i+'].name=this.value" style="min-width:150px"></td>'+
-      '<td><input value="'+esc(c.blurb)+'" oninput="CATS['+i+'].blurb=this.value"></td>'+
-      '<td><select onchange="CATS['+i+'].icon=this.value" style="min-width:120px">'+ICON_OPTIONS.map(function(ic){return '<option value="'+ic+'"'+(ic===c.icon?' selected':'')+'>'+ic.replace('e-','')+'</option>';}).join('')+'</select></td>'+
-      '<td class="small muted">/equipment/category/'+esc(slug)+'</td>'+
+      '<td><input value="'+esc(c.name)+'" placeholder="e.g. Compactors" oninput="onCatName('+i+',this.value)" style="min-width:150px"></td>'+
+      '<td><input value="'+esc(c.blurb)+'" placeholder="One short line describing it" oninput="CATS['+i+'].blurb=this.value"></td>'+
+      '<td class="small muted"><div id="catlink'+i+'">'+(slug?'/equipment/category/'+esc(slug):'—')+'</div><div id="caticon'+i+'" style="margin-top:3px">icon: '+esc(guessIconLabel(c.name))+'</div></td>'+
       '<td><button class="btn btn-danger small" onclick="removeCat('+i+')">Remove</button></td>'+
     '</tr>';
-  }).join('') || '<tr><td colspan="5" class="muted">No categories yet. Click + Add Category.</td></tr>';
+  }).join('') || '<tr><td colspan="4" class="muted">No categories yet. Click + Add Category.</td></tr>';
 }
-function addCat(){ switchTab('categories'); CATS.push({name:'New Category',slug:'',blurb:'',icon:'e-loader',cap:''}); renderCatAdmin(); }
+function onCatName(i,val){
+  CATS[i].name=val; CATS[i].slug='';
+  var slug=slugish(val);
+  var lk=document.getElementById('catlink'+i); if(lk) lk.textContent=slug?'/equipment/category/'+slug:'—';
+  var ic=document.getElementById('caticon'+i); if(ic) ic.textContent='icon: '+guessIconLabel(val);
+}
+function addCat(){ switchTab('categories'); CATS.push({name:'',slug:'',blurb:'',icon:'',cap:''}); renderCatAdmin(); var inp=document.querySelectorAll('#catBody tr input'); if(inp.length) inp[inp.length-2].focus(); }
 function removeCat(i){ if(confirm('Remove this category? Machines already set to it keep the label until you re-assign them.')){ CATS.splice(i,1); renderCatAdmin(); } }
 async function saveCats(){
   var msg=document.getElementById('catMsg'); msg.style.color=''; msg.textContent='Saving…';
-  var payload=CATS.map(function(c){ return {name:(c.name||'').trim(), slug:slugish(c.name), blurb:(c.blurb||'').trim(), icon:c.icon||'e-loader', cap:(c.cap||'').trim()}; }).filter(function(c){return c.name;});
+  var payload=CATS.map(function(c){ return {name:(c.name||'').trim(), slug:slugish(c.name), blurb:(c.blurb||'').trim(), cap:(c.cap||'').trim()}; }).filter(function(c){return c.name;});
   if(!payload.length){ msg.style.color='#b23b3b'; msg.textContent='Add at least one category.'; return; }
   try{
     var r=await api('/api/categories',{method:'POST',headers:authHeaders(),body:JSON.stringify({categories:payload})});
